@@ -1,0 +1,137 @@
+<!doctype html><html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Yılan</title>
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#d7dbe2;font:500 16px 'Pixelify Sans',monospace;display:flex;justify-content:center;padding:10px;color:#1c2a14}
+.tel{width:100%;max-width:360px;background:#24344f;border-radius:36px 36px 70px 70px;padding:18px 18px 34px}
+h1{color:#cfd8e8;text-align:center;font-size:20px;margin-bottom:10px}
+.lcd{background:#a9bd7c;border:8px solid #111a2b;border-radius:12px;padding:8px}
+canvas{display:block;width:100%;border:2px solid #1c2a14}
+.ust{display:flex;justify-content:space-between;margin-bottom:4px}
+input,.lcd button{font:inherit;width:100%;padding:9px;margin-top:6px;border:2px solid #1c2a14;background:transparent;color:inherit}
+.lcd button,.sec{cursor:pointer}
+.sec{background:#1c2a14!important;color:#a9bd7c!important}
+.gizli{display:none!important}
+.ust,#ozet{font:700 18px system-ui,sans-serif}
+#ozet{display:grid;grid-template-columns:1fr auto;gap:8px;margin:10px 0}
+dd{text-align:right}
+.tus{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:16px;touch-action:manipulation;user-select:none}
+.tus button{font:700 20px 'Pixelify Sans',monospace;padding:13px;border:0;border-radius:40%;background:#c3ccda;color:#111a2b;touch-action:none}
+</style></head><body>
+<main class="tel">
+<h1>Yılan</h1>
+<div class="lcd">
+ <section id="giris">
+  <label for="ad">Adın ne?</label><input id="ad" maxlength="16" autocomplete="nickname">
+  <p style="margin-top:8px">Hız seç:</p>
+  <button data-h="0">Yavaş / Slow (5 puan)</button>
+  <button data-h="1">Orta / Medium (10 puan)</button>
+  <button data-h="2">Çok hızlı / Very fast (20 puan)</button>
+  <p id="uyari" role="alert"></p>
+ </section>
+ <section id="oyun" class="gizli">
+  <div class="ust"><span id="kim"></span><span id="puan"></span></div>
+  <canvas id="c" width="400" height="400"></canvas>
+ </section>
+ <section id="son" class="gizli">
+  <p id="sonuc" aria-live="polite"></p>
+  <dl id="ozet"><dt>Skorun / Score</dt><dd id="skorum"></dd><dt>Sıran / Rank</dt><dd id="sira"></dd><dt>En yüksek skor / High score</dt><dd id="rekor"></dd></dl>
+  <button id="tekrar" class="sec">Tekrar oyna</button>
+  <button id="paylas">Twitter'da paylaş</button>
+ </section>
+</div>
+<div class="tus" aria-label="Yön tuşları">
+ <span></span><button data-y="0,-1" aria-label="Yukarı">▲</button><span></span>
+ <button data-y="-1,0" aria-label="Sol">◀</button><span></span><button data-y="1,0" aria-label="Sağ">▶</button>
+ <span></span><button data-y="0,1" aria-label="Aşağı">▼</button><span></span>
+</div>
+</main>
+<script>
+// ORTAK SKOR TABLOSU: Firebase Realtime Database adresini tırnak içine yaz.
+// Örnek: "https://projen-default-rtdb.europe-west1.firebasedatabase.app"
+const DB_URL = "";
+
+const $=id=>document.getElementById(id), g=$("c").getContext("2d");
+const HIZ=[{ms:200,p:5},{ms:130,p:10},{ms:70,p:20}], N=20, K=20;
+let yilan,yon,sira,yem,puan=0,hiz=0,zaman,calisiyor=false,durdu=false,ad="";
+
+function oku(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}}
+function yazLocal(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+async function istek(yol,method="GET",veri){
+  const r=await fetch(DB_URL.replace(/\/$/,"")+"/yilan/"+yol+".json",{method,body:veri&&JSON.stringify(veri)});
+  if(!r.ok)throw Error(r.status);return r.json();
+}
+async function skorlar(){return DB_URL?Object.values(await istek("skorlar")||{}):oku("skorlar")||[]}
+async function skorEkle(s){
+  if(DB_URL)return istek("skorlar","POST",s);
+  yazLocal("skorlar",[...(oku("skorlar")||[]),s]);
+}
+function goster(id){["giris","oyun","son"].forEach(x=>$(x).classList.toggle("gizli",x!==id))}
+
+function yemKoy(){
+  const bos=[];
+  for(let x=0;x<N;x++)for(let y=0;y<N;y++)if(!yilan.some(p=>p[0]===x&&p[1]===y))bos.push([x,y]);
+  yem=bos[Math.random()*bos.length|0];
+}
+function ciz(){
+  g.clearRect(0,0,400,400);g.fillStyle="#1c2a14";
+  yilan.forEach(([x,y])=>g.fillRect(x*K+1,y*K+1,K-2,K-2));
+  if(yem){const[x,y]=yem;[[1,0],[0,1],[2,1],[1,2]].forEach(([a,b])=>g.fillRect(x*K+1+a*6,y*K+1+b*6,6,6))}
+  $("puan").textContent="Skor: "+puan;
+}
+function basla(h){
+  ad=$("ad").value.trim();
+  if(!ad){$("uyari").textContent="Önce adını yaz.";$("ad").focus();return}
+  document.activeElement.blur();yazLocal("ad",ad);
+  hiz=h;puan=0;durdu=false;calisiyor=true;
+  yilan=[[5,10],[4,10],[3,10]];yon=[1,0];sira=[];yemKoy();
+  $("kim").textContent=ad;goster("oyun");ciz();
+  clearTimeout(zaman);zaman=setTimeout(adim,600);
+}
+function adim(){
+  if(!calisiyor||durdu)return;
+  if(sira.length)yon=sira.shift();
+  const b=[yilan[0][0]+yon[0],yilan[0][1]+yon[1]];
+  const yedi=yem&&b[0]===yem[0]&&b[1]===yem[1];
+  const govde=yedi?yilan:yilan.slice(0,-1);
+  if(b[0]<0||b[1]<0||b[0]>=N||b[1]>=N||govde.some(p=>p[0]===b[0]&&p[1]===b[1]))return bitir();
+  yilan.unshift(b);
+  if(yedi){puan+=HIZ[hiz].p;yemKoy();if(!yem){ciz();return bitir()}}else yilan.pop();
+  ciz();zaman=setTimeout(adim,HIZ[hiz].ms);
+}
+async function bitir(){
+  calisiyor=false;goster("son");
+  $("tekrar").disabled=true;$("skorum").textContent=puan;$("sira").textContent=$("rekor").textContent="…";$("sonuc").textContent=ad;
+  try{
+    if(puan>0)await skorEkle({ad,puan,hiz});
+    const tum=await skorlar(), enIyi=new Map();
+    tum.forEach(s=>enIyi.set(s.ad,Math.max(s.puan,enIyi.get(s.ad)||0)));
+    $("sira").textContent=puan?(1+[...enIyi].filter(([a,p])=>a!==ad&&p>puan).length)+".":"-";
+    $("rekor").textContent=Math.max(0,...enIyi.values());
+  }catch(e){$("sira").textContent=$("rekor").textContent="-";$("sonuc").textContent="Skor tablosuna ulaşılamadı. İnternetini kontrol et."}
+  $("tekrar").disabled=false;
+}
+function don(x,y){
+  if(!calisiyor)return;
+  if(durdu){durdu=false;clearTimeout(zaman);zaman=setTimeout(adim,HIZ[hiz].ms)}
+  const son=sira[sira.length-1]||yon;
+  if(sira.length<3&&x!==-son[0]&&y!==-son[1])sira.push([x,y]);
+}
+document.querySelectorAll("[data-h]").forEach(b=>b.onclick=()=>basla(+b.dataset.h));
+document.querySelectorAll("[data-y]").forEach(b=>b.onpointerdown=()=>don(...b.dataset.y.split(",").map(Number)));
+$("tekrar").onclick=()=>{goster("giris")};
+$("paylas").onclick=()=>open("https://twitter.com/intent/tweet?text="+encodeURIComponent(`Yılan'da ${puan} puan yaptım. Beni geçebilir misin? 🐍`)+"&url="+encodeURIComponent(location.href));
+addEventListener("keydown",e=>{
+  if(e.target.tagName==="INPUT")return;
+  const k={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];
+  if(k){e.preventDefault();don(...k)}
+});
+let ilk;
+$("c").style.touchAction="none";
+$("c").onpointerdown=e=>ilk=[e.clientX,e.clientY];
+$("c").onpointerup=e=>{if(!ilk)return;const x=e.clientX-ilk[0],y=e.clientY-ilk[1];if(Math.max(Math.abs(x),Math.abs(y))>20)Math.abs(x)>Math.abs(y)?don(Math.sign(x),0):don(0,Math.sign(y))};
+document.addEventListener("visibilitychange",()=>{if(document.hidden&&calisiyor){durdu=true;clearTimeout(zaman)}});
+$("ad").value=oku("ad")||"";
+</script></body></html>
